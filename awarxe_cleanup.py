@@ -6,6 +6,9 @@ from az_pmp_utils import deas, drive, files, tableau
 
 from constants import PHX_TZ
 
+# ruff: file-ignore[compare-to-empty-string]
+# polars cols with empty string are not falsey
+
 
 def pull_awarxe() -> pl.DataFrame:
     """
@@ -36,7 +39,7 @@ def read_all_deas() -> pl.LazyFrame:
     returns:
         a lazyframe of all dea registrants
     """
-    return deas.deas()
+    return deas.deas(az=False)
 
 
 def bad_deas(awarxe: pl.DataFrame) -> None:
@@ -159,6 +162,42 @@ def inactive_deas(dea_list: pl.LazyFrame, tab_awarxe: pl.LazyFrame) -> None:
     print(f'wrote {si_fn}')
     all_inactive.write_csv(ai_fn)
     print(f'wrote {ai_fn}')
+
+
+def no_az_deas(dea_list: pl.LazyFrame, tab_awarxe: pl.LazyFrame) -> None:
+    """
+    writes a list of awarxe accounts with no az deas
+
+    args:
+        dea_list: lazyframe with dea list
+        tab_awarxe: lazyframe of tableau version of awarxe registrations
+    """
+    dea_state_lookup = dict(dea_list.select('DEA Number', 'State').collect().iter_rows())
+    no_az = (
+        tab_awarxe
+        .drop_nulls('Associated DEA Number(s)')
+        .filter(
+            pl.col('User Role').str.to_lowercase().str.contains('resident').not_() &
+            pl.col('User Role').str.to_lowercase().str.contains('fellow').not_()
+        )
+        .with_columns(
+            pl.col('Associated DEA Number(s)')
+            .str.strip_chars().str.replace_all(r'\s', '').str.to_uppercase().str.split(',').alias('deas_list')
+        )
+        .with_columns(
+            pl.col('deas_list').list.eval(pl.element().replace_strict(dea_state_lookup, default=None)).alias('dea_states')
+        )
+        .filter(pl.col('dea_states').list.contains('AZ').not_())
+        .sort(pl.col('deas_list').list.len(), descending=True)
+        .with_columns(
+            pl.col('dea_states').cast(pl.List(pl.String)).list.join(' | '),
+        )
+        .select('User Full Name', 'User Role', 'User Role Category', 'Associated DEA Number(s)', 'dea_states')
+        .filter(pl.col('dea_states') != '')
+    )
+    no_az_fp = 'data/awarxe_cleanup/no_az_deas.csv'
+    no_az.collect().write_csv(no_az_fp)
+    print(f'wrote {no_az_fp}')
 
 
 def bad_npis(awarxe: pl.DataFrame) -> None:
@@ -292,7 +331,7 @@ def multiple_deas(awarxe: pl.DataFrame, dea_list: pl.LazyFrame) -> None:
     names = (
         prescribers
         .filter(
-            pl.col('SSN') != ''  # ruff: ignore[compare-to-empty-string]
+            pl.col('SSN') != ''
         )
         .with_columns(
             pl.col('Name').str.split(' ').list.get(1).alias('fname'),
@@ -378,6 +417,7 @@ if __name__ == '__main__':
     awarxe = pull_awarxe()
     tab_awarxe = tab_awarxe()
     dea_list = read_all_deas()
+    no_az_deas(dea_list, tab_awarxe)
     bad_deas(awarxe)
     multiple_deas(awarxe, dea_list)
     suffix_not_res(awarxe)
