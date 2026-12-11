@@ -739,7 +739,7 @@ def pharm_clean(dds: pl.LazyFrame, req_start_date: date) -> None:
         deadlines = (
             deadlines
             .with_columns(
-                pl.col('missing_dates').str.split(',').list.filter(pl.element().str.to_date('%Y-%m-%d') < req_start_date).alias('old_missing_dates')
+                pl.col('missing_dates').str.split(',').list.filter(pl.element().str.strip_chars().str.to_date('%Y-%m-%d') < req_start_date).alias('old_missing_dates')
             )
             .drop('missing_dates')
             .join(dds.select('permit_number', 'missing_dates'), on='permit_number', how='left')
