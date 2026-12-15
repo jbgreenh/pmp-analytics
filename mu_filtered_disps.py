@@ -72,7 +72,7 @@ if __name__ == '__main__':
                         'written_end_date': (date(int(yr), int(mo), 28) + timedelta(days=4)).replace(day=1) - timedelta(days=1),
                     }
                     try:
-                        with_filters_for_dea = tableau.lazyframe_from_view_id(luid, filters=filters)
+                        with_filters_for_dea = tableau.lazyframe_from_view_id(luid, filters=filters, infer_schema=False)
                         presc_df = pl.concat([presc_df, with_filters_for_dea.collect()])
                     except TableauNoDataError:
                         pass
