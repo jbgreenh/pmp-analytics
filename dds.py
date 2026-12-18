@@ -163,6 +163,23 @@ def missed_deadlines_to_complaint(deadlines: pl.LazyFrame) -> pl.DataFrame | Non
         print(missed_dl)
         print('moving to dds_complaints...')
 
+        missed_dl = missed_dl.select(
+            'dea',
+            'permit_number',
+            'pharmacy_name',
+            'status',
+            'missing_dates',
+            pl.lit('').alias('primary_user'),
+            'to',
+            'phone_numbers',
+            'street_address',
+            'add2',
+            'city',
+            'state',
+            'zip',
+            'deadline'
+        )
+
         folder_ids = []
         dds_compaints_sheet_id = os.environ['DDS_COMPLAINTS_FILE']
         for row in missed_dl.iter_rows(named=True):
