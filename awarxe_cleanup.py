@@ -103,6 +103,44 @@ def suffix_not_res(awarxe: pl.DataFrame) -> None:
     print(f'wrote {bs_fn}')
 
 
+def old_residents(tab_awarxe: pl.DataFrame) -> None:
+    """
+    writes files for residents that registered each year
+
+    args:
+        tab_awarxe: lazyframe with tableau version of awarxe registrations
+    """
+    tab_awarxe = (
+        tab_awarxe
+        .with_columns(
+            pl.col('Day of Registration Review Date').str.to_date('%B %d, %Y').dt.year().alias('reg_year')
+        )
+        .collect()
+    )
+
+    reg_years = (
+        tab_awarxe
+        .sort('reg_year')
+        ['reg_year']
+        .to_list()
+    )
+    reg_years = set(reg_years)
+
+    for ry in reg_years:
+        year_res = (
+            tab_awarxe
+            .filter(
+                pl.col('reg_year') == ry,
+                pl.col('User Role').str.to_lowercase().str.contains('resident')
+            )
+            .drop('reg_year')
+        )
+        if year_res.height > 0:
+            res_fn = Path(f'data/awarxe_cleanup/{ry}_residents.csv')
+            year_res.write_csv(res_fn)
+            print(f'wrote {res_fn}')
+
+
 def inactive_deas(dea_list: pl.LazyFrame, tab_awarxe: pl.LazyFrame) -> None:
     """
     writes csvs with all inactive deas associated to active awarxe registrations (one file with some but not all deas inactive and one file with all deas inactive)
@@ -421,6 +459,7 @@ if __name__ == '__main__':
     bad_deas(awarxe)
     multiple_deas(awarxe, dea_list)
     suffix_not_res(awarxe)
+    old_residents(tab_awarxe)
     inactive_deas(dea_list, tab_awarxe)
     bad_npis(awarxe)
     multiple_roles(awarxe)
